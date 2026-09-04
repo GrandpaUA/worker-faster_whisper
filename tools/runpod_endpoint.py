@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GRAPHQL = "https://api.runpod.io/graphql"
 MANAGEMENT_REST = "https://api.runpod.io/v2"
 REST = "https://api.runpod.ai"
-HOURLY_USD = 0.69
+HOURLY_USD = 0.58
 
 # GPU для endpoint'а - тільки точна назва карти з gpuTypes, без pool aliases.
 GPU_IDS_RTX4000_ADA = "NVIDIA RTX 4000 Ada Generation"
