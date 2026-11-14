@@ -13,6 +13,7 @@ endpoint'и, кешує результат і віддає його розшир
 | `whisper_asr` | `drgrandpa/whisper-worker` | repo root: `Dockerfile`, `src/rp_handler.py`, `src/predict.py`, `builder/` | Faster Whisper transcription only |
 | `separate_audio` | `drgrandpa/separate-worker` | repo root: `Dockerfile.separate`, `src/separate_handler.py`, `src/separate.py`, `builder/` | Demucs/Roformer source separation |
 | `styletts2_ua` | `drgrandpa/styletts2-ua` | `styletts2/` | Ukrainian StyleTTS2/Patriotyk TTS |
+| `holos_ua` | `drgrandpa/holos-ua` | `holos_ua/` | Ukrainian HolosTTS (наступник StyleTTS2 від patriotyk; оцінка 2026-11) |
 
 Усі image збираються через `.github/workflows/build-workers.yml`.
 
@@ -70,6 +71,15 @@ endpoint, вона має жити в `youtube-translator`.
 3. `styletts2/src/rp_handler.py` синтезує один WAV для всього batch.
 4. Handler повертає `audio_base64`, `duration_sec`, `sample_rate` і `parts`.
 5. Основний backend нарізає batch WAV по `parts` і кешує сегменти.
+
+### HolosTTS UA
+
+Той самий контракт, що й `styletts2_ua` (single `text` і batch `texts` з `parts`,
+WAV 22050 Гц), тож backend перемикається endpoint'ом і назвою голосу. Відмінності:
+модель `patriotyk/HolosTTS` (24 кГц, ресемпл 22050), голоси — пресети моделі
+(`HOLOS_DEFAULT_VOICE`, інакше перший), групування речень до 100 символів, як у
+space HolosTTS; без переносу просодії між реченнями (у HolosTTS немає `s_prev`).
+Вербалізатор m2m100 — той самий і з тим самим тригером (латиниця/цифри).
 
 ## Поточні технічні борги
 

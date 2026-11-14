@@ -148,7 +148,11 @@ prefetch'ить `large-v2`; інші моделі для експеримент�
 Якщо `return_stems=false`, очікуються `vocals_bytes` і `no_vocals_bytes`
 замість base64 stem'ів.
 
-## `styletts2_ua`: single text
+## `styletts2_ua` і `holos_ua`: single text
+
+`holos_ua` має той самий контракт; `voice` — назва пресету HolosTTS
+(список — у помилці на невідомий голос і в лозі старту воркера).
+
 
 ### Input
 

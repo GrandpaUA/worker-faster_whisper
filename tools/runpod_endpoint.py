@@ -78,6 +78,12 @@ WORKERS = {
         template_name="styletts2-ua-eval-tpl",
         disk_gb=20,
     ),
+    "holos_ua": WorkerSpec(
+        image_repo="drgrandpa/holos-ua",
+        endpoint_name="holos-ua-eval",
+        template_name="holos-ua-eval-tpl",
+        disk_gb=20,
+    ),
 }
 
 

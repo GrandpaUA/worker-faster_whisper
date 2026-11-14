@@ -2,11 +2,12 @@
 
 ## YouTube Voice Translator workers
 
-Цей репозиторій збирає три RunPod Serverless worker'и:
+Цей репозиторій збирає чотири RunPod Serverless worker'и:
 
 - `drgrandpa/whisper-worker` - Faster Whisper transcription only.
 - `drgrandpa/separate-worker` - Demucs/Roformer source separation.
 - `drgrandpa/styletts2-ua` - Ukrainian StyleTTS2/Patriotyk TTS.
+- `drgrandpa/holos-ua` - Ukrainian HolosTTS (patriotyk), той самий контракт, що й styletts2-ua.
 
 Актуальна документація проєкту:
 

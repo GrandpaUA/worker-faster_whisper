@@ -11,6 +11,7 @@ target.
 | `whisper_asr` | `drgrandpa/whisper-worker` | `.github/workflows/build-workers.yml` |
 | `separate_audio` | `drgrandpa/separate-worker` | `.github/workflows/build-workers.yml` |
 | `styletts2_ua` | `drgrandpa/styletts2-ua` | `.github/workflows/build-workers.yml` |
+| `holos_ua` | `drgrandpa/holos-ua` | `.github/workflows/build-workers.yml` |
 
 ## Правило image tags
 
@@ -36,7 +37,7 @@ drgrandpa/<image>:latest
 
 Manual inputs:
 
-- `worker`: `all`, `whisper_asr`, `separate_audio` або `styletts2_ua`;
+- `worker`: `all`, `whisper_asr`, `separate_audio`, `styletts2_ua` або `holos_ua`;
 - `nocache`: build без cached layers;
 - `whisper_models`: comma-separated список моделей для prefetch у
   `drgrandpa/whisper-worker`; default `large-v2`.
@@ -114,7 +115,7 @@ WHISPER_MODELS=small,large-v2
 - `cuda_available`, `gpu_name` і для Roformer `torch_device`/`onnx_execution_provider`
   дозволяють перевірити, що job реально пішов на GPU.
 
-Для `styletts2_ua`:
+Для `styletts2_ua` і `holos_ua` (однаковий контракт):
 
 - endpoint повертає `audio_base64`;
 - WAV mono, 16-bit PCM, 22050 Hz;

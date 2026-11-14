@@ -11,6 +11,7 @@ on:
       - "builder/**"
       - "src/**"
       - "styletts2/**"
+      - "holos_ua/**"
   workflow_dispatch:
     inputs:
       worker:
@@ -22,6 +23,7 @@ on:
           - whisper_asr
           - separate_audio
           - styletts2_ua
+          - holos_ua
       nocache:
         description: "Build without cached layers"
         type: boolean
@@ -60,6 +62,11 @@ jobs:
             context: styletts2
             dockerfile: styletts2/Dockerfile
             cache_scope: styletts2-ua
+          - worker: holos_ua
+            image: drgrandpa/holos-ua
+            context: holos_ua
+            dockerfile: holos_ua/Dockerfile
+            cache_scope: holos-ua
 
     steps:
       - name: Checkout
@@ -114,6 +121,18 @@ jobs:
 
       - name: Build and push styletts2_ua
         if: ${{ matrix.worker == 'styletts2_ua' && (github.event_name != 'workflow_dispatch' || inputs.worker == 'all' || inputs.worker == matrix.worker) }}
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          no-cache: ${{ github.event_name == 'workflow_dispatch' && inputs.nocache }}
+          cache-from: type=gha,scope=${{ matrix.cache_scope }}
+          cache-to: type=gha,scope=${{ matrix.cache_scope }},mode=max
+
+      - name: Build and push holos_ua
+        if: ${{ matrix.worker == 'holos_ua' && (github.event_name != 'workflow_dispatch' || inputs.worker == 'all' || inputs.worker == matrix.worker) }}
         uses: docker/build-push-action@v5
         with:
           context: ${{ matrix.context }}
