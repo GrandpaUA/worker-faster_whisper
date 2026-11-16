@@ -57,6 +57,8 @@ def sanity_handler():
         raise RuntimeError(f"single sanity failed: {out['error']}")
     if out['duration_sec'] < 1.0:
         raise RuntimeError(f"single sanity audio too short ({out['duration_sec']}s)")
+    if out.get('model') != 'holos':  # бекенд звіряє з PATRIOTYK_MODEL
+        raise RuntimeError(f"single sanity: output.model={out.get('model')!r}, очікується 'holos'")
     audio = _decode(out)
     if float(np.sqrt(np.mean(audio ** 2))) <= 0.0:
         raise RuntimeError("single sanity: silent audio")
@@ -77,6 +79,8 @@ def sanity_handler():
     if 'error' in out:
         raise RuntimeError(f"array-mode sanity failed: {out['error']}")
     parts = out.get('parts') or []
+    if out.get('model') != 'holos':
+        raise RuntimeError(f"array-mode sanity: output.model={out.get('model')!r}, очікується 'holos'")
     if len(parts) != 4 or parts[0]['start_s'] != 0.0:
         raise RuntimeError(f"array-mode sanity: bad parts {parts!r}")
     for a, b in zip(parts, parts[1:]):
@@ -96,6 +100,20 @@ def sanity_handler():
     print(f"   ⏱ chars/sec per part: {[round(r, 2) for r in rates]} (median {med:.2f})", flush=True)
     if any(not (0.7 * med <= r <= 1.45 * med) for r in rates):
         raise RuntimeError(f"array-mode sanity: tempo drift {rates}")
+
+    # Власні голоси (extra_voices.pt): кожен має бути в списку і реально звучати.
+    if not rp_handler.EXTRA_VOICES:
+        raise RuntimeError("sanity: extra_voices.pt не дав жодного власного голосу")
+    for name in rp_handler.EXTRA_VOICES:
+        if name not in rp_handler.VOICES:
+            raise RuntimeError(f"sanity: власний голос '{name}' не потрапив у VOICES")
+        res = rp_handler.handler({'input': {'text': "Перевірка власного голосу.", 'voice': name}})
+        if 'error' in res:
+            raise RuntimeError(f"extra voice '{name}' sanity failed: {res['error']}")
+        rms = float(np.sqrt(np.mean(_decode(res) ** 2)))
+        if res['duration_sec'] < 0.8 or rms <= 0.0:
+            raise RuntimeError(f"extra voice '{name}': {res['duration_sec']}s, rms {rms}")
+        print(f"✅ extra voice '{name}' OK: {res['duration_sec']}s", flush=True)
 
     out_err = rp_handler.handler({'input': {'texts': ['Привіт', '   ']}})
     if 'error' not in out_err:

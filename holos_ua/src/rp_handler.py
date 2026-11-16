@@ -11,10 +11,14 @@ styletts2_ua, тож бекенд subtitres перемикається лише 
 → ipa-uk → HolosTTS.generate (24 kHz) → ресемпл 22050.
 
 Контракт:
+  voice — пресет із voices.pt моделі (Speaker_N, «Гаська Шиян») або власний
+    голос з extra_voices.pt (клон, напр. «Михайло Тишин»).
   input (single): {"text": "...", "voice": "<optional, default DEFAULT_VOICE>"}
   output: {"audio_base64": "<wav 22050 Hz mono 16-bit>", "duration_sec": float,
            "rtf": float, "synthesis_sec": float, "voice": str,
-           "sample_rate": 22050, "gpu_name": str}
+           "sample_rate": 22050, "gpu_name": str, "model": "holos"}
+    model — єдине поле, якого немає у styletts2_ua: бекенд звіряє його з
+    PATRIOTYK_MODEL, щоб звук не потрапив у кеш під іменем іншої моделі.
   input (chunk):  {"texts": ["...", ...], "voice": "<optional>"} — items
     склеюються в один WAV; тиша по краях кожного item'а ріжеться до ≤30мс lead
     / ≤120мс trail (поріг −50dBFS) + 10мс лінійні фейди. В output додається
@@ -46,6 +50,8 @@ import torchaudio
 MODEL_REPO = os.getenv("HOLOS_MODEL_REPO", "patriotyk/HolosTTS")
 SR_NATIVE = 24000
 SR_OUT = 22050
+# Ідентифікатор моделі у відповіді (див. "model" у контракті вище).
+MODEL_ID = "holos"
 # Порожньо — перший голос моделі. Назву бере бекенд (PATRIOTYK_VOICE).
 DEFAULT_VOICE = os.getenv("HOLOS_DEFAULT_VOICE", "")
 # Групування коротких речень у space HolosTTS — до 100 символів (у StyleTTS2 — 20).
@@ -67,10 +73,44 @@ print(f"🔧 Loading HolosTTS model ({MODEL_REPO})...", flush=True)
 _t0 = time.time()
 MODEL = HolosTTS(MODEL_REPO, device=DEVICE.type)
 MODEL.eval()
-VOICES = MODEL.list_voices()
-print(f"✅ model loaded in {time.time() - _t0:.1f}s; {len(VOICES)} voices: {VOICES}", flush=True)
-if not VOICES:
+if not MODEL.voices:
     raise RuntimeError("no voices loaded — образ зламаний (voices.pt порожній?)")
+
+# Власні голоси поза voices.pt моделі: вектори VoiceEncoder HolosTTS (клони),
+# вшиті в образ поруч із handler'ом ({назва: tensor як у пресетів}). Зробити
+# або оновити — tools/clone_voice.py. "" вимикає (запуск поза образом).
+EXTRA_VOICES_PATH = os.getenv(
+    "HOLOS_EXTRA_VOICES", os.path.join(os.path.dirname(os.path.abspath(__file__)), "extra_voices.pt"))
+
+
+def load_extra_voices(path, presets):
+    """{назва: вектор} з path; неправильна форма чи збіг імені — голосна помилка."""
+    if not path:
+        return {}
+    extra = torch.load(path, map_location="cpu", weights_only=True)
+    if not isinstance(extra, dict) or not extra:
+        raise RuntimeError(f"{path}: очікується непорожній словник {{назва: tensor}}")
+    ref = next(iter(presets.values()))
+    out = {}
+    for name, vec in extra.items():
+        if not isinstance(name, str) or not name.strip():
+            raise RuntimeError(f"{path}: порожня назва голосу")
+        if name in presets:
+            raise RuntimeError(f"{path}: голос '{name}' уже є в voices.pt моделі")
+        if not isinstance(vec, torch.Tensor) or vec.shape != ref.shape:
+            raise RuntimeError(f"{path}: голос '{name}' має форму "
+                               f"{getattr(vec, 'shape', type(vec))}, потрібно {tuple(ref.shape)}")
+        if not torch.isfinite(vec).all():
+            raise RuntimeError(f"{path}: голос '{name}' містить NaN/inf")
+        out[name] = vec.to(device=ref.device, dtype=ref.dtype)
+    return out
+
+
+EXTRA_VOICES = load_extra_voices(EXTRA_VOICES_PATH, MODEL.voices)
+MODEL.voices.update(EXTRA_VOICES)
+VOICES = MODEL.list_voices()
+print(f"✅ model loaded in {time.time() - _t0:.1f}s; {len(VOICES)} voices "
+      f"({len(EXTRA_VOICES)} власних: {list(EXTRA_VOICES)}): {VOICES}", flush=True)
 if not DEFAULT_VOICE:
     DEFAULT_VOICE = VOICES[0]
 if DEFAULT_VOICE not in VOICES:
@@ -278,6 +318,7 @@ def handle_texts(job_input, texts):
         'voice': voice,
         'sample_rate': SR_OUT,
         'gpu_name': _gpu_name(),
+        'model': MODEL_ID,
         'parts': parts,
     }
 
@@ -314,6 +355,7 @@ def handler(job):
         'voice': voice,
         'sample_rate': SR_OUT,
         'gpu_name': _gpu_name(),
+        'model': MODEL_ID,
     }
 
 

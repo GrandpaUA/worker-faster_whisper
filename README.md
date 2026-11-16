@@ -7,7 +7,7 @@
 - `drgrandpa/whisper-worker` - Faster Whisper transcription only.
 - `drgrandpa/separate-worker` - Demucs/Roformer source separation.
 - `drgrandpa/styletts2-ua` - Ukrainian StyleTTS2/Patriotyk TTS.
-- `drgrandpa/holos-ua` - Ukrainian HolosTTS (patriotyk), той самий контракт, що й styletts2-ua.
+- `drgrandpa/holos-ua` - Ukrainian HolosTTS (patriotyk), той самий контракт, що й styletts2-ua; пресети моделі плюс власні голоси (`holos_ua/src/extra_voices.pt`, клон «Михайло Тишин»).
 
 Актуальна документація проєкту:
 
