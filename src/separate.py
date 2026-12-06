@@ -2,7 +2,6 @@ import base64
 import logging
 import os
 import subprocess
-import sys
 import tempfile
 import time
 import traceback
@@ -57,6 +56,65 @@ def get_cuda_meta():
     return cuda_available, gpu_name
 
 
+_DEMUCS_CACHE = {}
+
+
+def vocals_specialist_index(weights, vocals_index):
+    """Bag member that alone produces the vocals stem (htdemucs_ft: one-hot weights), else None."""
+    contributors = [i for i, row in enumerate(weights) if row[vocals_index] != 0]
+    return contributors[0] if len(weights) > 1 and len(contributors) == 1 else None
+
+
+def _load_demucs(model_name, device):
+    """Load once per worker; for per-source bags keep only the vocals specialist (~4x less compute)."""
+    if model_name not in _DEMUCS_CACHE:
+        from demucs.apply import BagOfModels
+        from demucs.pretrained import get_model
+
+        model = get_model(model_name)
+        vocals = model.sources.index("vocals")
+        specialist = None
+        if isinstance(model, BagOfModels):
+            specialist = vocals_specialist_index(model.weights, vocals)
+        if specialist is not None:
+            # The bag divides each source by its weight total, so the specialist's vocals are identical.
+            sources = model.sources
+            model = model.models[specialist]
+            assert list(model.sources) == list(sources)
+        model.to(device).eval()
+        _DEMUCS_CACHE[model_name] = (model, vocals, specialist is not None)
+    return _DEMUCS_CACHE[model_name]
+
+
+def separate_vocals_in_process(audio_input, model_name, stem_dir, cuda_available):
+    """Same steps as `demucs --two-stems vocals --mp3 --mp3-bitrate 64`, without re-loading per job.
+
+    Returns True when only the vocals specialist ran (no_vocals = mix - vocals)."""
+    import torch
+    from demucs.apply import apply_model
+    from demucs.audio import AudioFile, save_audio
+
+    device = "cuda" if cuda_available else "cpu"
+    model, vocals, specialist = _load_demucs(model_name, device)
+    wav = AudioFile(audio_input).read(streams=0, samplerate=model.samplerate, channels=model.audio_channels)
+    ref = wav.mean(0)
+    mean, std = ref.mean(), ref.std()
+    with torch.no_grad():
+        sources = apply_model(model, ((wav - mean) / std)[None], device=device, shifts=1,
+                              split=True, overlap=0.25, progress=False, num_workers=0)[0]
+    sources = (sources * std + mean).cpu()
+    vocal_stem = sources[vocals]
+    if specialist:
+        no_vocals = wav - vocal_stem
+    else:
+        no_vocals = sum(sources[i] for i in range(len(sources)) if i != vocals)
+    os.makedirs(stem_dir, exist_ok=True)
+    for name, stem in (("vocals", vocal_stem), ("no_vocals", no_vocals)):
+        save_audio(stem, os.path.join(stem_dir, f"{name}.mp3"), samplerate=model.samplerate,
+                   bitrate=64, clip="rescale", bits_per_sample=16, as_float=False)
+    return specialist
+
+
 @rp_debugger.FunctionTimer
 def run_demucs_job(job):
     validated, error = validate_audio_input(job)
@@ -67,44 +125,28 @@ def run_demucs_job(job):
     model = job_input.get("demucs_model", DEFAULT_DEMUCS_MODEL)
     cuda_available, gpu_name = get_cuda_meta()
     outdir = tempfile.mkdtemp()
-
-    cmd = [
-        sys.executable,
-        "-m",
-        "demucs",
-        "--mp3",
-        "--mp3-bitrate",
-        "64",
-        "--two-stems",
-        "vocals",
-        "-n",
-        model,
-        "-o",
-        outdir,
-        audio_input,
-    ]
-
-    t0 = time.time()
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    separation_sec = round(time.time() - t0, 2)
-
-    if proc.returncode != 0:
-        return {
-            "error": f"demucs failed (exit {proc.returncode})",
-            "separation_sec": separation_sec,
-            "model": model,
-            "cuda_available": cuda_available,
-            "stderr": (proc.stderr or "")[-4000:],
-        }
-
     stem_name = os.path.splitext(os.path.basename(audio_input))[0]
     stem_dir = os.path.join(outdir, model, stem_name)
+
+    t0 = time.time()
+    try:
+        specialist = separate_vocals_in_process(audio_input, model, stem_dir, cuda_available)
+    except Exception:
+        return {
+            "error": "demucs failed",
+            "separation_sec": round(time.time() - t0, 2),
+            "model": model,
+            "cuda_available": cuda_available,
+            "stderr": traceback.format_exc()[-4000:],
+        }
+    separation_sec = round(time.time() - t0, 2)
 
     result = {
         "separation_sec": separation_sec,
         "model": model,
         "cuda_available": cuda_available,
         "gpu_name": gpu_name,
+        "vocals_specialist_only": specialist,
     }
     return_stems = job_input.get("return_stems", True)
     for stem in ("no_vocals", "vocals"):

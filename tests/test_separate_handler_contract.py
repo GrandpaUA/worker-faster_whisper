@@ -157,7 +157,7 @@ class SeparateHandlerContractTests(unittest.TestCase):
         with _SeparateHandlerLoader() as loaded:
             separate = sys.modules["separate"]
             with (
-                mock.patch.object(separate.subprocess, "run", return_value=_CompletedProcess()),
+                mock.patch.object(separate, "separate_vocals_in_process", return_value=True) as run_demucs,
                 mock.patch.object(separate.tempfile, "mkdtemp", return_value="/tmp/out"),
                 mock.patch.object(separate.os.path, "exists", return_value=True),
                 mock.patch.object(separate.os.path, "getsize", return_value=1234),
@@ -174,12 +174,22 @@ class SeparateHandlerContractTests(unittest.TestCase):
                     }
                 )
 
+            run_demucs.assert_called_once()
             self.assertEqual(result["model"], "htdemucs_ft")
             self.assertEqual(result["cuda_available"], False)
+            self.assertIs(result["vocals_specialist_only"], True)
             self.assertEqual(result["vocals_bytes"], 1234)
             self.assertEqual(result["no_vocals_bytes"], 1234)
             self.assertNotIn("vocals_base64", result)
             self.assertNotIn("no_vocals_base64", result)
+
+    def test_vocals_specialist_only_for_one_hot_vocals_weight(self):
+        with _SeparateHandlerLoader():
+            pick = sys.modules["separate"].vocals_specialist_index
+            one_hot = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+            self.assertEqual(pick(one_hot, 3), 3)
+            self.assertIsNone(pick([[1, 1, 1, 1], [1, 1, 1, 1]], 3))
+            self.assertIsNone(pick([[1, 1, 1, 1]], 3))
 
 
 if __name__ == "__main__":
