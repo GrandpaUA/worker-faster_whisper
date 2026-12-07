@@ -119,6 +119,11 @@ INPUT_VALIDATIONS = {
         'required': False,
         'default': True
     },
+    'return_vocals': {
+        'type': bool,
+        'required': False,
+        'default': True
+    },
     'engine': {
         'type': str,
         'required': False,

@@ -87,9 +87,10 @@ def _load_demucs(model_name, device):
     return _DEMUCS_CACHE[model_name]
 
 
-def separate_vocals_in_process(audio_input, model_name, stem_dir, cuda_available):
+def separate_vocals_in_process(audio_input, model_name, stem_dir, cuda_available, want_vocals=True):
     """Same steps as `demucs --two-stems vocals --mp3 --mp3-bitrate 64`, without re-loading per job.
 
+    want_vocals=False encodes only no_vocals (the client plays just the background).
     Returns True when only the vocals specialist ran (no_vocals = mix - vocals)."""
     import torch
     from demucs.apply import apply_model
@@ -118,9 +119,10 @@ def separate_vocals_in_process(audio_input, model_name, stem_dir, cuda_available
         save_audio(stem, os.path.join(stem_dir, f"{name}.mp3"), samplerate=model.samplerate,
                    bitrate=64, clip="rescale", bits_per_sample=16, as_float=False)
 
+    stems = [("no_vocals", no_vocals)] + ([("vocals", vocal_stem)] if want_vocals else [])
     # lameenc releases the GIL: both stems encode at once (~half the job's MP3 time, same bytes).
-    with ThreadPoolExecutor(2) as pool:
-        list(pool.map(save, (("vocals", vocal_stem), ("no_vocals", no_vocals))))
+    with ThreadPoolExecutor(len(stems)) as pool:
+        list(pool.map(save, stems))
     return specialist
 
 
@@ -139,7 +141,8 @@ def run_demucs_job(job):
 
     t0 = time.time()
     try:
-        specialist = separate_vocals_in_process(audio_input, model, stem_dir, cuda_available)
+        specialist = separate_vocals_in_process(audio_input, model, stem_dir, cuda_available,
+                                                want_vocals=job_input.get("return_vocals", True))
     except Exception:
         return {
             "error": "demucs failed",
@@ -158,7 +161,7 @@ def run_demucs_job(job):
         "vocals_specialist_only": specialist,
     }
     return_stems = job_input.get("return_stems", True)
-    for stem in ("no_vocals", "vocals"):
+    for stem in ("no_vocals", "vocals") if job_input.get("return_vocals", True) else ("no_vocals",):
         path = os.path.join(stem_dir, f"{stem}.mp3")
         if os.path.exists(path):
             result[f"{stem}_bytes"] = os.path.getsize(path)

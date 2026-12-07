@@ -183,6 +183,32 @@ class SeparateHandlerContractTests(unittest.TestCase):
             self.assertNotIn("vocals_base64", result)
             self.assertNotIn("no_vocals_base64", result)
 
+    def test_demucs_can_skip_vocals_stem(self):
+        with _SeparateHandlerLoader() as loaded:
+            separate = sys.modules["separate"]
+            with (
+                mock.patch.object(separate, "separate_vocals_in_process", return_value=True) as run_demucs,
+                mock.patch.object(separate.tempfile, "mkdtemp", return_value="/tmp/out"),
+                mock.patch.object(separate.os.path, "exists", return_value=True),
+                mock.patch.object(separate.os.path, "getsize", return_value=1234),
+            ):
+                result = loaded.module.handler(
+                    {
+                        "id": "job-1",
+                        "input": {
+                            "task": "separate",
+                            "audio": "https://example.test/audio.wav",
+                            "return_stems": False,
+                            "return_vocals": False,
+                        },
+                    }
+                )
+
+            self.assertIs(run_demucs.call_args.kwargs["want_vocals"], False)
+            self.assertEqual(result["no_vocals_bytes"], 1234)
+            self.assertNotIn("vocals_bytes", result)
+            self.assertNotIn("vocals_error", result)
+
     def test_vocals_specialist_only_for_one_hot_vocals_weight(self):
         with _SeparateHandlerLoader():
             pick = sys.modules["separate"].vocals_specialist_index
