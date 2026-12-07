@@ -26,6 +26,9 @@ FROM nvidia/cuda:12.6.3-cudnn-runtime-ubuntu22.04
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
 ENV PATH="/opt/venv/bin:$PATH"
+# torch бачить усі ядра хоста, а не квоту контейнера. Pod-тест 2026-12-08 (K=4):
+# 2 потоки — CPU Holos −25%, пропускна здатність та сама (обмежує GPU).
+ENV OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 
 # python3 — для venv; libsndfile1 — soundfile/librosa
 RUN apt-get update && apt-get install -y --no-install-recommends \
