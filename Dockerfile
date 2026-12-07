@@ -19,6 +19,9 @@ FROM nvidia/cuda:12.6.3-cudnn-runtime-ubuntu22.04
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
 ENV PATH="/opt/venv/bin:$PATH"
+# CTranslate2/OMP бачать усі ядра хоста, а не квоту контейнера. Pod-тест 2026-12-08 (K=4):
+# 2 потоки — CPU Whisper −17%, пропускна здатність та сама (обмежує GPU).
+ENV OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 ca-certificates ffmpeg && \
