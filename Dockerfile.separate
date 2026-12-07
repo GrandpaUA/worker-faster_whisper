@@ -19,6 +19,9 @@ FROM nvidia/cuda:12.6.3-cudnn-runtime-ubuntu22.04
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
 ENV PATH="/opt/venv/bin:$PATH"
+# torch бачить усі ядра хоста (до 64), а не квоту контейнера: потоки крутяться вхолосту
+# й ловлять троттлінг. Pod-бенч 2026-12-07: 2 потоки — CPU на хвилину аудіо 33 → 3,3 с, job на 25% швидший.
+ENV OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 ca-certificates ffmpeg libsndfile1 && \

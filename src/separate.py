@@ -96,18 +96,21 @@ def separate_vocals_in_process(audio_input, model_name, stem_dir, cuda_available
 
     device = "cuda" if cuda_available else "cpu"
     model, vocals, specialist = _load_demucs(model_name, device)
-    wav = AudioFile(audio_input).read(streams=0, samplerate=model.samplerate, channels=model.audio_channels)
+    # apply_model stitches chunks on the mix's device: keep the mix on GPU so overlap-add isn't CPU work.
+    wav = AudioFile(audio_input).read(streams=0, samplerate=model.samplerate,
+                                      channels=model.audio_channels).to(device)
     ref = wav.mean(0)
     mean, std = ref.mean(), ref.std()
     with torch.no_grad():
         sources = apply_model(model, ((wav - mean) / std)[None], device=device, shifts=1,
                               split=True, overlap=0.25, progress=False, num_workers=0)[0]
-    sources = (sources * std + mean).cpu()
-    vocal_stem = sources[vocals]
-    if specialist:
-        no_vocals = wav - vocal_stem
-    else:
-        no_vocals = sum(sources[i] for i in range(len(sources)) if i != vocals)
+        sources = sources * std + mean
+        vocal_stem = sources[vocals]
+        if specialist:
+            no_vocals = wav - vocal_stem
+        else:
+            no_vocals = sum(sources[i] for i in range(len(sources)) if i != vocals)
+    vocal_stem, no_vocals = vocal_stem.cpu(), no_vocals.cpu()
     os.makedirs(stem_dir, exist_ok=True)
     for name, stem in (("vocals", vocal_stem), ("no_vocals", no_vocals)):
         save_audio(stem, os.path.join(stem_dir, f"{name}.mp3"), samplerate=model.samplerate,
