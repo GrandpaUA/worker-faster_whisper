@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 
 from rp_schema import INPUT_VALIDATIONS
 from runpod.serverless.utils import download_files_from_urls, rp_debugger
@@ -96,9 +97,9 @@ def separate_vocals_in_process(audio_input, model_name, stem_dir, cuda_available
 
     device = "cuda" if cuda_available else "cpu"
     model, vocals, specialist = _load_demucs(model_name, device)
-    # apply_model stitches chunks on the mix's device: keep the mix on GPU so overlap-add isn't CPU work.
+    # Mix stays on CPU: on GPU it saved ~5% time but held ~9 GB VRAM and OOM-ed Whisper on a shared 16 GB card.
     wav = AudioFile(audio_input).read(streams=0, samplerate=model.samplerate,
-                                      channels=model.audio_channels).to(device)
+                                      channels=model.audio_channels)
     ref = wav.mean(0)
     mean, std = ref.mean(), ref.std()
     with torch.no_grad():
@@ -110,11 +111,16 @@ def separate_vocals_in_process(audio_input, model_name, stem_dir, cuda_available
             no_vocals = wav - vocal_stem
         else:
             no_vocals = sum(sources[i] for i in range(len(sources)) if i != vocals)
-    vocal_stem, no_vocals = vocal_stem.cpu(), no_vocals.cpu()
     os.makedirs(stem_dir, exist_ok=True)
-    for name, stem in (("vocals", vocal_stem), ("no_vocals", no_vocals)):
+
+    def save(item):
+        name, stem = item
         save_audio(stem, os.path.join(stem_dir, f"{name}.mp3"), samplerate=model.samplerate,
                    bitrate=64, clip="rescale", bits_per_sample=16, as_float=False)
+
+    # lameenc releases the GIL: both stems encode at once (~half the job's MP3 time, same bytes).
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(save, (("vocals", vocal_stem), ("no_vocals", no_vocals))))
     return specialist
 
 
