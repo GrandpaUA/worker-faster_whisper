@@ -4,6 +4,7 @@ Whisper model. It is based on the Predictor class from the original Whisper
 repository, with some modifications to make it work with the RP platform.
 """
 
+import os
 import gc
 import threading
 from concurrent.futures import (
@@ -99,7 +100,9 @@ class Predictor:
                     loaded_model = WhisperModel(
                         model_name,
                         device="cuda" if rp_cuda.is_available() else "cpu",
-                        compute_type="float16" if rp_cuda.is_available() else "int8",
+                        # WHISPER_COMPUTE_TYPE: A/B of lighter weights (e.g. int8_float16) before switching.
+                        compute_type=os.environ.get("WHISPER_COMPUTE_TYPE", "float16")
+                        if rp_cuda.is_available() else "int8",
                     )
                     self.models[model_name] = loaded_model
                     model = loaded_model
